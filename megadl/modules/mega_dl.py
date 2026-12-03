@@ -21,6 +21,7 @@ from megadl.helpers.video_processor import (
     get_video_metadata,
     generate_thumbnail,
     format_duration,
+    ensure_mp4,
 )
 from megadl.helpers.pyros import (
     build_progress_bar,
@@ -337,19 +338,47 @@ async def run_sequential_process(
                 await progress_msg.edit_text("🛑 **Task was cancelled.**")
                 break
 
-            # 4. Extract metadata & generate thumbnail
+            # 4. Auto-convert non-MP4 (e.g., .avi, .mkv, .wmv) to Telegram-playable MP4
+            if not downloaded_file_path.lower().endswith(".mp4"):
+                await progress_msg.edit_text(
+                    f"🔄 **CONVERTING TO PLAYABLE MP4** `[{idx}/{total_videos}]`\n"
+                    "━━━━━━━━━━━━━━━━━━━━━━\n"
+                    f"📄 **File:** `{video_name}`\n"
+                    f"🎯 **Target:** `{target_chat}`\n"
+                    "━━━━━━━━━━━━━━━━━━━━━━\n"
+                    "⚙️ Converting video to streamable `.mp4` (H.264/AAC)...",
+                    reply_markup=InlineKeyboardMarkup([
+                        [InlineKeyboardButton("❌ Cancel Task", callback_data=f"cancelqcb-{user_id}")]
+                    ])
+                )
+
+            try:
+                downloaded_file_path, was_converted = await ensure_mp4(
+                    downloaded_file_path,
+                    cancel_check=lambda: client.is_user_cancelled(user_id),
+                )
+            except asyncio.CancelledError:
+                await progress_msg.edit_text("🛑 **Conversion cancelled.** Cleaned up local files.")
+                break
+
+            if was_converted:
+                video_name = os.path.basename(downloaded_file_path)
+                actual_file_size = os.path.getsize(downloaded_file_path)
+                video_size_str = format_size(actual_file_size)
+
+            # 5. Extract metadata & generate thumbnail
             duration, width, height = await get_video_metadata(downloaded_file_path)
             thumb_path = os.path.join(client.tmp_loc, f"thumb_{user_id}_{idx}.jpg")
             thumb = await generate_thumbnail(downloaded_file_path, thumb_path, duration)
 
-            # 5. Prepare Telegram caption
+            # 6. Prepare Telegram caption
             caption = (
                 f"🎬 **{video_name}**\n\n"
                 f"📂 **Path:** `{video_path}`\n"
                 f"💾 **Size:** `{video_size_str}`\n"
                 f"⏱ **Duration:** `{format_duration(duration)}`\n"
                 f"📊 **Index:** Video {idx} of {total_videos}\n\n"
-                "🤖 *Uploaded via Mega to Telegram Bot*"
+                "🤖 __Uploaded via Mega to Telegram Bot__"
             )
 
             # 6. Upload to Telegram with live upload speed and bytes transferred
@@ -420,6 +449,7 @@ async def run_sequential_process(
                     await client.send_video(
                         chat_id=target_chat,
                         video=downloaded_file_path,
+                        file_name=video_name,
                         caption=caption,
                         duration=duration,
                         width=width,
