@@ -9,12 +9,6 @@ import asyncio
 import logging
 from dotenv import load_dotenv
 
-# Ensure event loop exists on Python 3.10+ before pyrogram import
-try:
-    asyncio.get_event_loop()
-except RuntimeError:
-    asyncio.set_event_loop(asyncio.new_event_loop())
-
 # Setup clean logging
 logging.basicConfig(
     level=logging.INFO,
@@ -28,6 +22,7 @@ print("🚀 MEGA to Telegram Bot - Sequential Downloader")
 print("=" * 50)
 
 # uvloop integration for Unix-like systems (Linux / Colab)
+# MUST happen before creating/setting the event loop on Python 3.12+
 if sys.platform != "win32":
     try:
         import uvloop
@@ -35,6 +30,12 @@ if sys.platform != "win32":
         print("⚡ uvloop enabled for high-performance asyncio")
     except ImportError:
         pass
+
+# Ensure event loop exists AFTER uvloop.install() before pyrogram import
+try:
+    asyncio.get_event_loop()
+except RuntimeError:
+    asyncio.set_event_loop(asyncio.new_event_loop())
 
 # Loading environment variables
 if os.path.isfile(".env"):

@@ -76,13 +76,22 @@ class MeganzClient(Client):
         api_hash = os.getenv("API_HASH")
         bot_token = os.getenv("BOT_TOKEN")
 
+        import inspect
+        client_kwargs = {
+            "bot_token": bot_token,
+            "api_id": int(api_id) if api_id and str(api_id).isdigit() else api_id,
+            "api_hash": api_hash,
+            "plugins": dict(root="megadl/modules"),
+            "workers": 16,
+            "ipv6": False,
+            "sleep_threshold": 25,
+        }
+        if "max_concurrent_transmissions" in inspect.signature(Client.__init__).parameters:
+            client_kwargs["max_concurrent_transmissions"] = 8
+
         super().__init__(
             "MegaBotCypher",
-            bot_token=bot_token,
-            api_id=int(api_id) if api_id and str(api_id).isdigit() else api_id,
-            api_hash=api_hash,
-            plugins=dict(root="megadl/modules"),
-            sleep_threshold=15,
+            **client_kwargs,
         )
 
         self.glob_tmp = {}
